@@ -1,0 +1,42 @@
+/* Sections hang on a chain. Each link lights up when its section is ready, and its lower right side
+   passes over the next link while its left side passes under, so the two really interlock. */
+.chain { display: grid; min-width: 0; }
+.part { position: relative; min-width: 0; display: grid; gap: 18px; padding: 0 0 52px 62px; }
+.part::before, .part::after { content: ""; position: absolute; left: 0; top: 2px; bottom: -20px; width: 32px; border: 6px solid var(--line); border-radius: 16px; transition: border-color .45s; pointer-events: none; }
+.part::after { z-index: 1; clip-path: inset(calc(100% - 28px) 0 0 50%); }
+.part:last-child { padding-bottom: 0; } .part:last-child::before { bottom: 0; } .part:last-child::after { display: none; }
+.part[data-done=true]::before, .part[data-done=true]::after { border-color: var(--glow); }
+.part:nth-child(even)[data-done=true]::before, .part:nth-child(even)[data-done=true]::after { border-color: var(--ice); }
+.part > h2, .title h2 { font-size: 1.55rem; }
+.part > h2 + p { margin-top: -10px; max-width: 58ch; }
+
+.field { scroll-margin-top: 26px; min-width: 0; align-content: start; } .field small { overflow-wrap: anywhere; }
+.field[data-bad=true] :is(textarea, select) { border-color: var(--bad); }
+.field textarea { resize: vertical; line-height: 1.5; }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) 132px; gap: 8px; }
+.unit { position: relative; } .field .unit input { padding-right: 62px; } .unit i { position: absolute; right: 15px; top: 50%; translate: 0 -50%; font-style: normal; color: var(--dim); pointer-events: none; }
+.check { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 12px; align-items: start; cursor: pointer; }
+.check input { width: 20px; height: 20px; margin-top: 2px; accent-color: var(--glow); } .check b, .check small { display: block; } .check small { color: var(--soft); }
+.links { border: 0; padding: 0; } .links summary { font-size: 1.02rem; } .links > div { margin-top: 16px; }
+
+.draw { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 20px; align-items: center; }
+.draw :global(.face) { width: 100%; height: auto; aspect-ratio: 1; border-radius: 20px; }
+.looks.looks button { padding: 8px 8px 10px; font-size: .9rem; } .looks span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.sum { display: grid; gap: 18px; }
+.coin { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 14px; align-items: center; }
+.coin b, .coin small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .coin b { font-family: var(--display); font-size: 1.3rem; letter-spacing: -.02em; } .coin small { color: var(--soft); }
+.made { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; } .made > div { min-width: 0; }
+.made :global(.face) { width: 100%; height: auto; border-radius: 12px; } .made small { display: block; margin-top: 6px; font-size: .8rem; line-height: 1.25; color: var(--soft); overflow-wrap: anywhere; }
+.total { padding-top: 12px; border-top: 1px solid var(--line); } .total dt { color: var(--ice) !important; font-weight: 600; } .total dd { font-weight: 600; } .total small { display: block; font-weight: 400; color: var(--soft); }
+.notes { display: grid; gap: 10px; font-size: .92rem; color: var(--soft); }
+
+.title { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; justify-content: space-between; }
+.addr { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.after { margin-top: 64px; }
+
+@media (min-width: 901px) { .sum { max-height: calc(100vh - 104px); overflow-y: auto; overscroll-behavior: contain; } }
+@media (max-width: 640px) {
+  .part { padding: 0 0 44px; } .part::before, .part::after { display: none; }
+  .draw { grid-template-columns: 96px minmax(0, 1fr); gap: 16px; } .pair { grid-template-columns: minmax(0, 1fr) 116px; }
+}

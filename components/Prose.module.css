@@ -1,0 +1,33 @@
+.layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: clamp(28px, 6vw, 96px); align-items: start; }
+
+/* The contents list is a hanging chain: links seen face-on, then edge-on. */
+.contents { position: sticky; top: 90px; max-height: calc(100vh - 110px); overflow-y: auto; padding: 6px 6px 6px 0; }
+.contents ol { list-style: none; padding: 0; display: grid; }
+.contents li { position: relative; padding-left: 32px; }
+.contents li::before { content: ""; position: absolute; left: 4px; top: -3px; bottom: -3px; width: 14px; border: 2.5px solid var(--glow); border-radius: 9px; }
+.contents li:nth-child(even)::before { left: 9.5px; width: 3px; border: 0; background: var(--ice); border-radius: 3px; top: -4px; bottom: -4px; z-index: 1; }
+.contents a { display: block; padding: 7px 0; font-size: .95rem; line-height: 1.35; color: var(--soft); transition: color .2s; }
+.contents a:hover { color: var(--ice); }
+
+.layout .body { grid-template-columns: minmax(0, 1fr); gap: 52px; }
+.body section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; scroll-margin-top: 8px; }
+.body section > h2 { margin-top: 0; }
+.body h3 { margin-top: 10px; }
+.body h3 + p { margin-top: -8px; }
+.body :is(p, li, td, th) { overflow-wrap: anywhere; }
+.body :is(ul, ol) ::marker { color: var(--dim); }
+.body strong { color: var(--ice); font-weight: 600; }
+.body :not(pre) > code { font-size: .92em; background: var(--raise2); border-radius: 6px; padding: 1px 6px; color: var(--ice); }
+.body a { color: var(--glow); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+
+.rows caption { text-align: left; color: var(--soft); padding-bottom: 6px; }
+.rows th { width: 34%; font-weight: 600; color: var(--ice); }
+.rows td { color: #c0cbdc; }
+
+.code { background: var(--raise); border: 1px solid var(--line); border-radius: 14px; padding: 18px; overflow-x: auto; font-size: .86rem; line-height: 1.6; tab-size: 2; }
+
+@media (max-width: 900px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 40px; }
+  .contents { position: static; max-height: none; padding-bottom: 28px; border-bottom: 1px solid var(--line); }
+  .contents a { padding: 9px 0; }
+}

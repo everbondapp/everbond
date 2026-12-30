@@ -1,0 +1,6 @@
+contracts
+.next
+.claude
+.env*
+node_modules
+*.tsbuildinfo

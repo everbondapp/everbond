@@ -1,0 +1,56 @@
+/* shared by the coins, bonds, map and ranks pages */
+.plain { list-style: none; padding: 0; }
+.tools { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 24px; margin-bottom: 18px; }
+.fields { display: flex; flex-wrap: wrap; gap: 14px; flex: 1 1 320px; }
+.fields > label { flex: 1 1 200px; max-width: 340px; }
+.count { min-height: 1.55em; margin-bottom: 12px; }
+.after { margin-top: 26px; }
+.note { max-width: 70ch; }
+.tools .sort { max-width: 100%; overflow-x: auto; }
+.tools .sort button { white-space: nowrap; } .tools .sort button:focus-visible { outline-offset: -2px; }
+
+/* pons list */
+.panel { margin-top: clamp(56px, 8vw, 96px); padding: clamp(18px, 3vw, 34px); background: var(--raise); border: 1px solid var(--line); border-radius: 24px; }
+.panel h2 { margin-bottom: 10px; }
+.panel .intro { max-width: 62ch; margin-bottom: 20px; }
+.panel li > a:hover { background: var(--raise2); }
+.panel li:last-child > a { border-bottom: 0; }
+
+/* ranks */
+.rank { display: grid; grid-template-columns: 2.4ch 48px minmax(0, 1fr) minmax(0, 1.5fr) minmax(104px, auto); gap: 18px; align-items: center; padding: 14px 6px; border-bottom: 1px solid var(--line); transition: background .2s; }
+.rank:hover { background: var(--raise); }
+.rank b, .rank small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rank small { color: var(--soft); }
+.place { font-family: var(--display), system-ui, sans-serif; font-size: 1.2rem; font-weight: 600; color: var(--soft); text-align: right; }
+.value { text-align: right; }
+.chain { position: relative; height: 12px; }
+.chain::before, .chain > i { content: ""; position: absolute; inset: 0 auto 0 0; width: 100%; background: var(--raise2); --links: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='12'%3E%3Crect x='1.3' y='1.3' width='18' height='9.4' rx='4.7' fill='none' stroke='%23000' stroke-width='2.4'/%3E%3Crect x='15.5' y='4.6' width='16' height='2.8' rx='1.4'/%3E%3Crect x='-12.5' y='4.6' width='16' height='2.8' rx='1.4'/%3E%3C/svg%3E"); -webkit-mask: var(--links) 0 0 / 28px 12px repeat-x; mask: var(--links) 0 0 / 28px 12px repeat-x; }
+.chain > i { background: var(--glow); min-width: 3px; transition: width .5s cubic-bezier(.2, .8, .2, 1); }
+
+/* map */
+.frame.frame { height: min(74vh, 760px); }
+.map canvas { outline-offset: -3px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.zoom { position: absolute; right: 14px; top: 14px; display: grid; gap: 6px; }
+.zoom button { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; background: var(--raise2); color: var(--ice); transition: background .2s; }
+.zoom button:hover { background: var(--line); }
+.map .tip { display: flex; align-items: center; gap: 12px; max-width: min(440px, calc(100% - 32px)); } .tip > div { min-width: 0; } .tip b, .tip small { display: block; overflow-wrap: anywhere; } .tip b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tip small { color: var(--soft); line-height: 1.4; }
+.touch { display: none; }
+@media (hover: none) { .touch { display: inline; } .mouse { display: none; } }
+.key { display: flex; flex-wrap: wrap; gap: 8px 26px; margin: 14px 0 0; }
+.key span { display: inline-flex; align-items: center; gap: 9px; }
+.key i { width: 22px; height: 11px; border-radius: 6px; border: 3px solid #4d5a72; }
+.listing { margin-top: 56px; } .listing > p { max-width: 62ch; margin: 10px 0 18px; }
+.listing summary > small { font-family: var(--body), system-ui, sans-serif; font-weight: 400; font-size: .93rem; color: var(--soft); margin-left: 10px; }
+.listing summary { overflow-wrap: anywhere; }
+.links { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr)); gap: 2px 22px; margin-top: 14px; }
+.links a { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; } .links a > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .links a:hover > span:first-child { color: var(--glow); } .links a > span:last-child { color: var(--soft); flex: none; }
+
+@media (max-width: 640px) {
+  .fields > label { max-width: none; }
+  .tools .sort { width: 100%; } .tools .sort button { flex: 1 0 auto; padding-inline: 10px; }
+  /* the shared row keeps one figure on phones, so show the one being sorted by */
+  .coins[data-sort=bonds] > li > a > :nth-child(3), .coins[data-sort=budget] > li > a > :nth-child(3) { display: none; }
+  .coins[data-sort=bonds] > li > a > :nth-child(4), .coins[data-sort=budget] > li > a > :nth-child(5) { display: block; }
+  .panel li > a { grid-template-columns: 42px minmax(0, 1fr) auto auto; } .panel li > a > :nth-child(5) { display: block; }
+  .rank { grid-template-columns: 2ch 42px minmax(0, 1fr) auto; gap: 8px 12px; } .chain { grid-column: 1 / -1; grid-row: 2; } .place { font-size: 1.05rem; }
+}

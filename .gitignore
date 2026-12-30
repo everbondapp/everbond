@@ -1,0 +1,21 @@
+node_modules
+.next
+.vercel
+.env*
+!.env.example
+next-env.d.ts
+*.tsbuildinfo
+contracts/out
+contracts/cache
+contracts/broadcast
+.DS_Store
+.claude
+# Vendored Solidity: only source and licences are kept
+contracts/lib/v4-core/docs
+contracts/lib/v4-core/test
+contracts/lib/v4-core/snapshots
+contracts/lib/v4-core/lib
+contracts/lib/solmate/audits
+contracts/lib/solmate/lib
+contracts/lib/forge-std/test
+contracts/test/scratch
