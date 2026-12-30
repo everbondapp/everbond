@@ -93,7 +93,7 @@ function MainView({ page, styles, refresh }: { page: Page; styles: Style[] | nul
             : (
               <section className="card stack" aria-labelledby="none-h">
                 <h2 id="none-h" className={css.h}>This coin makes no bonds</h2>
-                <p className="soft">It was launched on Pons without Everbond, so it has no vault and none of its fees make new tokens. You can still follow its price and trade it here.</p>
+                <p className="soft">It was launched on Pons without Everbond, so it has no vault and none of its fees make new tokens. You can still follow its price and trade it here. If you get its creator fees, you can <Link className="link" href={`/connect?coin=${page.address}`}>give it a vault</Link>.</p>
                 <div className="row"><Link className="btn small quiet" href="/explore">See coins that make bonds</Link></div>
               </section>
             )}
@@ -234,7 +234,7 @@ function Money({ page, vault, refresh }: { page: Page; vault: Vault; refresh: ()
         <div><dt>Not yet moved by Pons</dt><dd>{page.pendingInHook === null ? "Did not load" : wei(page.pendingInHook)}</dd></div>
       </dl>
       <p className={`soft ${css.small}`}>
-        {num(vault.shareBps / 100)}% of creator fees become budget. That share was fixed at launch. ETH in the escrow comes in with the next bond. Trading fees sit in the Pons hook first; Pons sweeps them on its own schedule and keeps its part, so less than the last figure will arrive.
+        {num(vault.shareBps / 100)}% of creator fees become budget. That share can never change. ETH in the escrow comes in with the next bond. Trading fees sit in the Pons hook first; Pons sweeps them on its own schedule and keeps its part, so less than the last figure will arrive.
       </p>
       <form className={css.add} onSubmit={(e) => { e.preventDefault(); add(); }}>
         <label className="field" data-bad={bad}>

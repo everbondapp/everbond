@@ -52,8 +52,8 @@ const PRESETS = [
   { id: "rest", name: "Wind down", text: "The first wait is a minute. Each bond doubles the next one, up to a day.", mode: 4, gap: 60, endGap: 86_400, full: true },
 ] as { id: string; name: string; text: string; mode: number; gap: number; endGap?: number; quiet?: number; feeStep?: string; rise?: string; share?: number; full?: boolean }[];
 
-const FIRST = ["Amber", "Copper", "Quiet", "Hollow", "Winter", "Cinder", "Velvet", "Salt", "Marble", "Harbor", "Iron", "Saffron", "Thistle", "Juniper", "Paper", "Low Tide"];
-const SECOND = ["Lantern", "Heron", "Anchor", "Orchard", "Compass", "Kettle", "Bridge", "Willow", "Thimble", "Beacon", "Otter", "Loom", "Pebble", "Ferry", "Gate", "Bell"];
+export const FIRST = ["Amber", "Copper", "Quiet", "Hollow", "Winter", "Cinder", "Velvet", "Salt", "Marble", "Harbor", "Iron", "Saffron", "Thistle", "Juniper", "Paper", "Low Tide"];
+export const SECOND = ["Lantern", "Heron", "Anchor", "Orchard", "Compass", "Kettle", "Bridge", "Willow", "Thimble", "Beacon", "Otter", "Loom", "Pebble", "Ferry", "Gate", "Bell"];
 
 const random32 = () => toHex(crypto.getRandomValues(new Uint8Array(32)));
 const START = (): Form => ({

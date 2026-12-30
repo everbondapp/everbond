@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { getContractAddress, type Address } from "viem";
 import { Code, Prose, Rows, type Section } from "@/components/Prose";
-import { BOARD, FACTORY, PONS_ESCROW, PONS_FACTORY, POOL_MANAGER, STYLES } from "@/lib/addresses";
+import { ADOPTER, BOARD, FACTORY, PONS_ESCROW, PONS_FACTORY, POOL_MANAGER, STYLES } from "@/lib/addresses";
 import { EXPLORER } from "@/lib/chain";
 
 export const metadata: Metadata = {
@@ -73,6 +73,19 @@ const SECTIONS: Section[] = [
       </ol>
       <p>If any step fails, all of it is undone and you only lose the gas. The first wait in the schedule starts at the moment of launch.</p>
       <p>Pons records the Everbond factory as the address that launched the coin. The vault records your wallet as its creator.</p>
+    </>,
+  },
+  {
+    id: "existing", title: "A coin that already trades",
+    body: <>
+      <p>A coin that was launched on Pons without Everbond can get a vault later. Only the wallet that receives its creator fees can do it, on the <Link href="/connect">vault page</Link>, in two transactions.</p>
+      <ul>
+        <li><strong>Make the vault.</strong> The wallet picks the share that makes bonds, from 10% to 100%, and a schedule. Nothing changes for the coin yet, and the vault can still be replaced.</li>
+        <li><strong>Send the fees to it.</strong> The wallet tells Pons to pay the coin&rsquo;s creator fees to the vault. It cannot take that back. From then on the share is fixed and the vault works like that of any coin launched here.</li>
+      </ul>
+      <p>The vault runs the same code with one addition: it is told the price the coin opened at, because the limit on its buys depends on that. Fees that Pons put aside for the old wallet before the switch stay with that wallet.</p>
+      <p>These vaults come from a contract of their own, listed by <code>coins</code> and <code>vaultOf</code> like the factory&rsquo;s. The vault page shows whether it is on-chain. To cover these coins with the caller bot below, run it a second time with this address as <code>factory</code>:</p>
+      <Rows label="For existing coins" rows={[["Adopter", contract(ADOPTER, "Makes vaults for coins that already exist. No owner, no fee, no outside audit.")]]} />
     </>,
   },
   {

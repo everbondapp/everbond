@@ -21,6 +21,7 @@ const plan = (name, args) => {
 const styles = plan("EverbondStyles", []);
 const factory = plan("EverbondFactory", [PONS, ESCROW, POOL_MANAGER, styles.address]);
 const board = plan("EverbondBoard", [PONS, POOL_MANAGER]);
+const adopter = plan("EverbondAdopter", [PONS, ESCROW, POOL_MANAGER, styles.address]);
 
 const out = new URL("../lib/", import.meta.url);
 writeFileSync(new URL("addresses.ts", out), `// Written by scripts/export-contracts.mjs
@@ -31,6 +32,7 @@ export const POOL_MANAGER = "${POOL_MANAGER}" as const;
 export const STYLES = "${styles.address}" as const;
 export const FACTORY = "${factory.address}" as const;
 export const BOARD = "${board.address}" as const;
+export const ADOPTER = "${adopter.address}" as const;
 `);
 const abi = (name) => JSON.stringify(load(name).abi);
 writeFileSync(new URL("abi.ts", out), `// Written by scripts/export-contracts.mjs
@@ -38,7 +40,8 @@ export const factoryAbi = ${abi("EverbondFactory")} as const;
 export const vaultAbi = ${abi("EverbondVault")} as const;
 export const stylesAbi = ${abi("EverbondStyles")} as const;
 export const boardAbi = ${abi("EverbondBoard")} as const;
+export const adopterAbi = ${abi("EverbondAdopter")} as const;
 export const bondAbi = ${abi("BondToken")} as const;
 `);
-writeFileSync(new URL("../public/deployment.json", import.meta.url), JSON.stringify([styles, factory, board]));
-console.log(Object.fromEntries([styles, factory, board].map((c) => [c.name, `${c.address} (${(c.data.length - 2) / 2} bytes)`])));
+writeFileSync(new URL("../public/deployment.json", import.meta.url), JSON.stringify([styles, factory, board, adopter]));
+console.log(Object.fromEntries([styles, factory, board, adopter].map((c) => [c.name, `${c.address} (${(c.data.length - 2) / 2} bytes)`])));

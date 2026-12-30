@@ -1,7 +1,7 @@
 import "server-only";
 import { BaseError, ContractFunctionRevertedError, ContractFunctionZeroDataError, createPublicClient, getAddress, http, multicall3Abi, numberToHex, type Address, type Hex } from "viem";
-import { bondAbi, boardAbi, factoryAbi, stylesAbi, vaultAbi } from "./abi";
-import { BOARD, FACTORY, PONS_ESCROW, PONS_FACTORY, STYLES } from "./addresses";
+import { adopterAbi, bondAbi, boardAbi, factoryAbi, stylesAbi, vaultAbi } from "./abi";
+import { ADOPTER, BOARD, FACTORY, PONS_ESCROW, PONS_FACTORY, STYLES } from "./addresses";
 import { escrowAbi, hookAbi, ponsAbi, PUBLIC_RPCS, reads, robinhood, STATE_VIEW, stateViewAbi, tokenAbi, ZERO } from "./chain";
 import { bondKey, coinKey, ETH_USDG, poolId, priceOf, SUPPLY } from "./pool";
 import type { Bond, Call, Coin, CoinPage, Home, MarketRow, Settings, Style, Vault } from "./types";
@@ -75,6 +75,19 @@ async function readVault(address: Address): Promise<Vault> {
   };
 }
 
+let adopting = false; // like the others, it cannot be removed once it is there
+const adopterLive = async () => adopting ||= await cached("adopter", 15, () => isThere(ADOPTER));
+
+/** The vault that gets this coin's creator fees, or zero. A coin launched without Everbond has one only once Pons pays its fees there. */
+async function vaultFor(coin: Address): Promise<Address> {
+  const vault = await client.readContract({ address: FACTORY, abi: factoryAbi, functionName: "vaultOf", args: [coin] })
+    .catch(async (e) => { if ((await deployment()).missing.includes("factory")) return ZERO; throw e; });
+  if (vault !== ZERO || !(await adopterLive())) return vault;
+  const a = { address: ADOPTER, abi: adopterAbi, args: [coin] } as const;
+  const [adopted, connected] = await Promise.all([client.readContract({ ...a, functionName: "vaultOf" }), client.readContract({ ...a, functionName: "connected" })]);
+  return connected ? adopted : ZERO;
+}
+
 async function readCoin(address: Address): Promise<(Coin & { launch: { deployer: Address; at: number; tax: number } }) | null> {
   const launch = await client.readContract({ address: PONS_FACTORY, abi: ponsAbi, functionName: "getLaunchedToken", args: [address] });
   if (!launch.exists || launch.pairToken !== ZERO) return null;
@@ -83,8 +96,7 @@ async function readCoin(address: Address): Promise<(Coin & { launch: { deployer:
     client.readContract({ address: PONS_FACTORY, abi: ponsAbi, functionName: "hookOf", args: [address] }),
     text(client.readContract({ ...t, functionName: "name" })), text(client.readContract({ ...t, functionName: "symbol" })),
     text(client.readContract({ ...t, functionName: "logo" })),
-    client.readContract({ address: FACTORY, abi: factoryAbi, functionName: "vaultOf", args: [address] })
-      .catch(async (e) => { if ((await deployment()).missing.includes("factory")) return ZERO; throw e; }),
+    vaultFor(address),
   ]);
   const key = coinKey(address, launch.poolFee, launch.tickSpacing, hook);
   const [[sqrt], vault] = await Promise.all([
@@ -119,8 +131,19 @@ async function readBonds(coin: Coin, max: number): Promise<Bond[]> {
   }));
 }
 
+/** Coins that got their vault after launch, newest first. */
+const adoptedCoins = () => cached("adopted", 6, async () => {
+  if (!(await adopterLive())) return [];
+  const a = { address: ADOPTER, abi: adopterAbi } as const;
+  const count = Number(await client.readContract({ ...a, functionName: "coinCount" })), n = Math.min(count, 50);
+  const list = await Promise.all(Array.from({ length: n }, (_, i) => client.readContract({ ...a, functionName: "coins", args: [BigInt(count - 1 - i)] }).then(readCoin)));
+  return list.flatMap((c) => { if (!c?.vault) return []; const { launch: _, ...coin } = c; return [coin]; });
+});
+
+export const allCoins = async (): Promise<Coin[]> => (await Promise.all([adoptedCoins(), launchedCoins()])).flat();
+
 let last = { count: 0, coins: [] as Coin[] }; // coins are never removed, so a shorter list comes from a node that is behind
-export const allCoins = () => cached("coins", 6, async (): Promise<Coin[]> => {
+const launchedCoins = () => cached("coins", 6, async (): Promise<Coin[]> => {
   if (!(await deployment()).open) return [];
   const [coinCount, clock] = await client.multicall({ allowFailure: false, contracts: [
     { address: FACTORY, abi: factoryAbi, functionName: "coinCount" },
@@ -180,7 +203,7 @@ export const coinPage = (address: Address) => cached(`coin:${address}`, 4, async
 export async function parentOf(address: Address): Promise<Address | null> {
   try {
     const coin = await client.readContract({ address, abi: bondAbi, functionName: "coin" });
-    const vault = await client.readContract({ address: FACTORY, abi: factoryAbi, functionName: "vaultOf", args: [coin] });
+    const vault = await vaultFor(coin);
     if (vault === ZERO) return null;
     const fee = await client.readContract({ address: vault, abi: vaultAbi, functionName: "feeOf", args: [address] });
     return fee ? coin : null;

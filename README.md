@@ -41,6 +41,7 @@ The button at the top of the site opens the same address. Any other address is n
 | `BondToken` | A bond. Fixed supply, no owner, no transfer fee |
 | `EverbondStyles`, `EverbondArt` | Shared looks, and the on-chain drawing that uses them |
 | `EverbondBoard` | Calls, follows and profiles |
+| `EverbondAdopter` | Makes a vault for a coin that was launched on Pons without Everbond. Only the wallet that gets the coin's creator fees can use it |
 
 ## Run the site
 
@@ -85,7 +86,7 @@ This gives you coins, trades and bonds to look at without spending anything. In 
 anvil --fork-url https://robinhood.drpc.org --chain-id 4663 --port 8546
 ```
 
-The Everbond contracts are already on Robinhood Chain, so a new fork includes them and you can skip this step. If you changed the Solidity code, run the export under Deploy, then put the new version on the fork. This sends the three creation transactions from Anvil's public test account:
+The Everbond contracts are already on Robinhood Chain, so a new fork includes them and you can skip this step. If you changed the Solidity code, run the export under Deploy, then put the new version on the fork. This sends the four creation transactions from Anvil's public test account:
 
 ```sh
 node -e 'for (const c of JSON.parse(require("fs").readFileSync("public/deployment.json"))) console.log(c.data)' |
@@ -130,7 +131,7 @@ This rewrites the ABIs, the addresses and `public/deployment.json`. New code mea
 | Pons fee escrow | `0xBb7CfC31ce0f041D8C63C6A21d8C1076e29EE95C` |
 | Uniswap v4 pool manager | `0x8366a39CC670B4001A1121B8F6A443A643e40951` |
 
-The four Everbond contracts are live at the addresses above. Each address depends only on the code and the salt, so changed code gets a new one. `/activate` checks the factory, styles and board on-chain. The source of all four is published on Blockscout.
+The four Everbond contracts are live at the addresses above. `EverbondAdopter` will be at `0xC6001bbd99EbEdD6177D84ed7Ea63489b2e633B6`. The site's `/connect` page shows whether it is there yet. Each address depends only on the code and the salt, so changed code gets a new one. `/activate` checks the factory, styles and board on-chain. The source of all four is published on Blockscout.
 
 ## Limits
 

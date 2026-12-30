@@ -34,6 +34,7 @@ export const ponsAbi = parseAbi([
   "struct LaunchedToken { address token; address curve; address deployer; address creatorFeeRecipient; address pairToken; uint256 graduationThreshold; uint24 poolFee; int24 tickSpacing; uint16 creatorTaxBps; bool buybackEnabled; uint8 phase; uint256 sweptQuote; uint256 sweptTokens; uint256 sweptAt; bool exists; }",
   "function getLaunchedToken(address token) view returns (LaunchedToken)",
   "function hookOf(address token) view returns (address)",
+  "function transferCreatorFeeRecipient(address token, address next)",
   "function launchFee() view returns (uint256)",
   "function canLaunch(address launcher) view returns (bool)",
   "function previewLaunchEconomics(uint256 launchConfigId, address pairToken) view returns (bytes32)",
