@@ -1,11 +1,11 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { BaseError, ContractFunctionRevertedError, encodeFunctionData, formatEther, getContractAddress, isAddressEqual, parseEther, sliceHex, type Address, type Hex } from "viem";
+import { BaseError, ContractFunctionRevertedError, encodeFunctionData, formatEther, getAddress, getContractAddress, isAddress, isAddressEqual, parseEther, sliceHex, type Address, type Hex } from "viem";
 import { adopterAbi, vaultAbi } from "@/lib/abi";
-import { ADOPTER, CREATE2_DEPLOYER, PONS_FACTORY } from "@/lib/addresses";
-import { EXPLORER, ponsAbi, tokenAbi, ZERO } from "@/lib/chain";
-import { short } from "@/lib/format";
+import { ADOPTER, CREATE2_DEPLOYER, PONS_ESCROW, PONS_FACTORY } from "@/lib/addresses";
+import { escrowAbi, EXPLORER, ponsAbi, tokenAbi, ZERO } from "@/lib/chain";
+import { eth, ethText, short } from "@/lib/format";
 import { FIRST, SECOND } from "./Launch";
 import { Empty, Oops, useApi } from "./ui";
 import { useWallet } from "./wallet";
@@ -24,6 +24,8 @@ const settingsFor = (t: (typeof TIMES)[number]) => ({
 
 type State = {
   symbol: string; known: boolean; recipient: Address; live: boolean; connected: boolean;
+  /** Fees Pons already put aside for the wallet that gets them now. Null when the chain did not say. */
+  waiting: bigint | null;
   vault: { address: Address; creator: Address; shareBps: number; ours: boolean } | null;
 };
 const abi = [...adopterAbi, ...vaultAbi.filter((x) => x.type === "error")] as const;
@@ -44,6 +46,8 @@ export function Connect({ coin }: { coin: Address | null }) {
   const [share, setShare] = useState(50);
   const [time, setTime] = useState(0);
   const [sure, setSure] = useState(false);
+  const [other, setOther] = useState("");
+  const [mineToo, setMineToo] = useState(false);
 
   const read = useCallback(async (): Promise<State | null> => {
     if (!coin) return null;
@@ -54,8 +58,11 @@ export function Connect({ coin }: { coin: Address | null }) {
       client.readContract({ address: coin, abi: tokenAbi, functionName: "symbol" }).catch(() => ""),
     ]);
     const live = !!code && code !== "0x";
-    const base = { symbol: symbol.trim() || "this coin", known: launch.exists && launch.pairToken === ZERO, recipient: launch.creatorFeeRecipient, live };
-    const at = live ? await client.readContract({ ...a, functionName: "vaultOf", args: [coin] }) : ZERO;
+    const [at, waiting] = await Promise.all([
+      live ? client.readContract({ ...a, functionName: "vaultOf", args: [coin] }) : ZERO,
+      client.readContract({ address: PONS_ESCROW, abi: escrowAbi, functionName: "balanceOf", args: [launch.creatorFeeRecipient] }).catch(() => null),
+    ]);
+    const base = { symbol: symbol.trim() || "this coin", known: launch.exists && launch.pairToken === ZERO, recipient: launch.creatorFeeRecipient, live, waiting };
     if (at === ZERO) return { ...base, connected: false, vault: null };
     const v = { address: at, abi: vaultAbi } as const;
     const [creator, shareBps, factory, of] = await Promise.all([
@@ -108,6 +115,25 @@ export function Connect({ coin }: { coin: Address | null }) {
     return { to: PONS_FACTORY, data: encodeFunctionData({ abi: ponsAbi, functionName: "transferCreatorFeeRecipient", args }) };
   });
 
+  const claim = () => step("Claim the earlier fees", async () => {
+    await client.simulateContract({ account: address!, address: PONS_ESCROW, abi: escrowAbi, functionName: "claim" });
+    return { to: PONS_ESCROW, data: encodeFunctionData({ abi: escrowAbi, functionName: "claim" }) };
+  });
+
+  // isAddress also checks the capital letters, which catches most slips in a copied address.
+  const next = isAddress(other.trim()) ? getAddress(other.trim()) : null;
+  const move = () => step("Change the fee wallet", async (now) => {
+    if (!next) return "that is not a full address. Nothing was sent.";
+    if (!isAddressEqual(now.recipient, address!)) return `only ${short(now.recipient)} can do this. Nothing was sent.`;
+    if (isAddressEqual(next, now.recipient)) return "that wallet already gets the fees. Nothing was sent.";
+    const code = await client.getCode({ address: next });
+    // 0xef0100 marks an ordinary wallet that borrows a contract's code.
+    if (next === ZERO || (code && code !== "0x" && !code.startsWith("0xef0100"))) return "that address is a contract or empty, and fees sent there could be stuck. Use an ordinary wallet. Nothing was sent.";
+    const args = [coin!, next] as const;
+    await client.simulateContract({ account: address!, address: PONS_FACTORY, abi: ponsAbi, functionName: "transferCreatorFeeRecipient", args });
+    return { to: PONS_FACTORY, data: encodeFunctionData({ abi: ponsAbi, functionName: "transferCreatorFeeRecipient", args }) };
+  });
+
   const head = (
     <header className="page-head">
       <h1>Give {state && state.known ? state.symbol : "a coin"} a vault</h1>
@@ -118,7 +144,7 @@ export function Connect({ coin }: { coin: Address | null }) {
   if (!state) return <>{head}{failed ? <Oops text="Robinhood Chain did not answer." retry={check} /> : <div className="wait" aria-busy="true" aria-label="Loading" />}</>;
   if (!state.known) return <>{head}<Empty title="Not a coin this works for">Pons does not know a coin at this address that is paired with ETH.</Empty></>;
 
-  const { vault, live, connected, symbol } = state;
+  const { vault, live, connected, symbol, waiting } = state;
   const mine = !!address && isAddressEqual(state.recipient, address);
   const off = busy || sending;
   const connectFirst = !address;
@@ -181,6 +207,32 @@ export function Connect({ coin }: { coin: Address | null }) {
           <button className="btn small quiet" onClick={check}>Check again</button>
         </aside>
       </div>
+
+      {!connected && (
+        <section className={`stack ${s.after} ${s.other}`} id="wallet">
+          <h2>Use another wallet instead</h2>
+          <p className="soft">{short(state.recipient)} gets the creator fees of {symbol} now. It can hand them to another wallet, and that wallet can then make the vault. This works at once. After that, only the new wallet or Pons can change it again.</p>
+          {!!waiting && (
+            <>
+              <p>{ethText(eth(waiting))} of earlier fees is waiting for {short(state.recipient)} on Pons. It does not move along, so claim it first.</p>
+              <div><button className="btn small quiet" disabled={off || (!!address && !mine)} onClick={claim}>{connectFirst ? "Connect wallet" : "Claim the earlier fees"}</button></div>
+            </>
+          )}
+          <label className="field" data-bad={!!other.trim() && !next}>
+            <span>New wallet for the fees</span>
+            <input value={other} onChange={(e) => { setOther(e.target.value); setMineToo(false); }} placeholder="0x…" autoComplete="off" autoCapitalize="none" spellCheck={false} />
+            <small>{other.trim() && !next ? "This is not a full address. Copy it from the wallet itself." : "Paste the whole address. An ordinary wallet, not a contract or an exchange."}</small>
+          </label>
+          {next && (
+            <label className={s.check}>
+              <input type="checkbox" checked={mineToo} onChange={(e) => setMineToo(e.target.checked)} />
+              <span><b>I can sign with this wallet</b><small className={s.addr}>{next} gets all creator fees from now on. If nobody can sign with it, they are lost.</small></span>
+            </label>
+          )}
+          <div><button className="btn small glow" disabled={off || (!!address && (!mine || !next || !mineToo))} onClick={move}>{connectFirst ? "Connect wallet" : "Change the fee wallet"}</button></div>
+          {address && !mine && <p className="soft">Your wallet is {short(address)}. Switch to {short(state.recipient)} to do this.</p>}
+        </section>
+      )}
     </>
   );
 }

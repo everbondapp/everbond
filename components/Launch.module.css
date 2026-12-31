@@ -34,6 +34,7 @@
 .title { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; justify-content: space-between; }
 .addr { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .after { margin-top: 64px; }
+.other { max-width: 640px; scroll-margin-top: 90px; }
 
 @media (min-width: 901px) { .sum { max-height: calc(100vh - 104px); overflow-y: auto; overscroll-behavior: contain; } }
 @media (max-width: 640px) {

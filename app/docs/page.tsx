@@ -84,6 +84,7 @@ const SECTIONS: Section[] = [
         <li><strong>Send the fees to it.</strong> The wallet tells Pons to pay the coin&rsquo;s creator fees to the vault. It cannot take that back. From then on the share is fixed and the vault works like that of any coin launched here.</li>
       </ul>
       <p>The vault runs the same code with one addition: it is told the price the coin opened at, because the limit on its buys depends on that. Fees that Pons put aside for the old wallet before the switch stay with that wallet.</p>
+      <p>To run the vault from another wallet, the one that gets the fees now can hand them over first, at the bottom of the same page.</p>
       <p>These vaults come from a contract of their own, listed by <code>coins</code> and <code>vaultOf</code> like the factory&rsquo;s. The vault page shows whether it is on-chain. To cover these coins with the caller bot below, run it a second time with this address as <code>factory</code>:</p>
       <Rows label="For existing coins" rows={[["Adopter", contract(ADOPTER, "Makes vaults for coins that already exist. No owner, no fee, no outside audit.")]]} />
     </>,

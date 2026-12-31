@@ -43,7 +43,7 @@ export const hookAbi = parseAbi([
   "function pendingFees(bytes32 poolId, address currency) view returns (uint256)",
   "function pendingCreatorTax(bytes32 poolId, address currency) view returns (uint256)",
 ]);
-export const escrowAbi = parseAbi(["function balanceOf(address recipient) view returns (uint256)"]);
+export const escrowAbi = parseAbi(["function balanceOf(address recipient) view returns (uint256)", "function claim()"]);
 export const stateViewAbi = parseAbi([
   "function getSlot0(bytes32 poolId) view returns (uint160 sqrtPriceX96, int24 tick, uint24 protocolFee, uint24 lpFee)",
   "function getLiquidity(bytes32 poolId) view returns (uint128)",

@@ -131,7 +131,7 @@ This rewrites the ABIs, the addresses and `public/deployment.json`. New code mea
 | Pons fee escrow | `0xBb7CfC31ce0f041D8C63C6A21d8C1076e29EE95C` |
 | Uniswap v4 pool manager | `0x8366a39CC670B4001A1121B8F6A443A643e40951` |
 
-The four Everbond contracts are live at the addresses above. `EverbondAdopter` will be at `0xC6001bbd99EbEdD6177D84ed7Ea63489b2e633B6`. The site's `/connect` page shows whether it is there yet. Each address depends only on the code and the salt, so changed code gets a new one. `/activate` checks the factory, styles and board on-chain. The source of all four is published on Blockscout.
+The four Everbond contracts are live at the addresses above. `EverbondAdopter` is live too, at `0xC6001bbd99EbEdD6177D84ed7Ea63489b2e633B6`; its source is in this repository and not on Blockscout yet. Each address depends only on the code and the salt, so changed code gets a new one. `/activate` checks the factory, styles and board on-chain. The source of all four is published on Blockscout.
 
 ## Limits
 
