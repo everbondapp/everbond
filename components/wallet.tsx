@@ -1,6 +1,6 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { BaseError, createPublicClient, createWalletClient, custom, decodeErrorResult, getAddress, HttpRequestError, isHex, parseAbi, TimeoutError, type Address, type EIP1193Provider, type Hex, type PublicClient } from "viem";
+import { BaseError, createPublicClient, createWalletClient, custom, decodeErrorResult, getAddress, HttpRequestError, isAddressEqual, isHex, parseAbi, TimeoutError, type Address, type EIP1193Provider, type Hex, type PublicClient } from "viem";
 import { EXPLORER, reads, robinhood } from "@/lib/chain";
 import { short } from "@/lib/format";
 
@@ -9,6 +9,11 @@ export type Tx = { to: Address; data?: Hex; value?: bigint };
 type Note = { text: string; kind: "busy" | "ok" | "bad"; hash?: Hex; stay?: boolean };
 type Wallet = {
   address: Address | null; client: PublicClient; open: () => void; leave: () => void;
+  /**
+   * Changes the account without leaving the page. Connecting again would only bring the same account back, because the
+   * wallet remembers it. With `want`, true means that account is the one in use now.
+   */
+  pick: (want?: Address) => Promise<boolean>;
   /**
    * Checks, signs and waits for one transaction. False means it is not confirmed; the reason is already on screen.
    * `room` turns the gas estimate into the gas limit, for calls whose work can grow before they land.
@@ -21,7 +26,8 @@ type Wallet = {
 
 const Ctx = createContext<Wallet | null>(null);
 export const useWallet = () => useContext(Ctx)!;
-const LAST = "everbond.wallet";
+const LAST = "everbond.wallet", ACCOUNT = "everbond.account";
+const same = (a: Address | null | undefined, b: Address | null | undefined) => !!a && !!b && isAddressEqual(a, b);
 
 /** What the contracts say when they refuse. A gas estimate only brings back the code of the error, not its name. */
 const refusals = parseAbi(["error NothingDue()", "error NotCreator()", "error TransferFailed()", "error BadSettings()", "error BadWords()", "error BadStyle()", "error NotAuthor()", "error AlreadyCalled()", "error NotEthPair()", "error TooLong()", "error WrongValue(uint256)"]);
@@ -62,7 +68,7 @@ const VAGUE = /unknown rpc error|internal error|invalid parameters|resource not 
 const reason = (e: unknown): string => {
   const { texts, codes, data, silent } = gather(e), all = texts.join(" ");
   if (codes.some((c) => c === 4001 || c === "ACTION_REJECTED") || /reject|denied|declined|cancell?ed/i.test(all)) return "You declined it in your wallet";
-  if (codes.includes(-32002) && /already|pending/i.test(all)) return "Your wallet already has a request open. Open it and answer there";
+  if (codes.includes(-32002)) return "Your wallet already has a request open. Open it and answer there";
   if (/insufficient funds|exceeds the balance/i.test(all)) return "Not enough ETH on Robinhood Chain for this and its gas";
   for (const d of data) {
     try { const said = WORDS[decodeErrorResult({ abi: refusals, data: d }).errorName]; if (said) return said; } catch { /* not one of ours */ }
@@ -80,6 +86,13 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const [refused, setRefused] = useState<string | null>(null); // shown inside the wallet dialog, which covers the note
   const dialog = useRef<HTMLDialogElement>(null);
   const bar = useRef<HTMLDivElement>(null);
+  // The account just picked. A wallet that shares several may still list another one first, before or after it answers.
+  const picked = useRef<Address | null>(null);
+  const current = useRef<Found | null>(null); // the wallet in use right now, for work that was started before a disconnect
+  const use = useCallback((w: Found | null, a: Address | null | undefined) => {
+    current.current = w; setActive(w); setAddress(a ? getAddress(a) : null);
+    if (w && a) { localStorage.setItem(LAST, w.info.rdns); localStorage.setItem(ACCOUNT, getAddress(a)); }
+  }, []);
   const client = useMemo(() => createPublicClient({ chain: robinhood, transport: reads(process.env.NEXT_PUBLIC_RPC_URL) }) as PublicClient, []);
 
   useEffect(() => {
@@ -100,15 +113,17 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (active) return;
     const w = found.find((f) => f.info.rdns === localStorage.getItem(LAST));
-    w?.provider.request({ method: "eth_accounts" }).then((a) => { if (a[0]) { setActive(w); setAddress(getAddress(a[0])); } }, () => {});
-  }, [found, active]);
+    w?.provider.request({ method: "eth_accounts" }).then((a) => {
+      if (a[0]) use(w, a.find((x) => getAddress(x) === localStorage.getItem(ACCOUNT)) ?? a[0]);
+    }, () => {});
+  }, [found, active, use]);
 
   useEffect(() => {
     if (!active) return;
-    const changed = (a: Address[]) => setAddress(a[0] ? getAddress(a[0]) : null);
+    const changed = (a: Address[]) => current.current === active && use(active, a.find((x) => same(x, picked.current)) ?? a[0]);
     active.provider.on?.("accountsChanged", changed);
     return () => { active.provider.removeListener?.("accountsChanged", changed); };
-  }, [active]);
+  }, [active, use]);
 
   useEffect(() => {
     if (!note || note.kind === "busy" || note.stay) return;
@@ -121,20 +136,23 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     try {
       const a = await w.provider.request({ method: "eth_requestAccounts" });
       if (!a?.[0]) return setRefused("Your wallet did not share an account. Unlock it, or allow this site, and try again");
-      setActive(w); setAddress(getAddress(a[0])); setRefused(null);
-      localStorage.setItem(LAST, w.info.rdns);
+      use(w, a[0]); setRefused(null);
       dialog.current?.close();
     } catch (e) { setRefused(reason(e)); }
   };
   const open = useCallback(() => { setRefused(null); if (!dialog.current?.open) dialog.current?.showModal(); }, []);
-  const leave = useCallback(() => { localStorage.removeItem(LAST); setActive(null); setAddress(null); }, []);
+  const leave = useCallback(() => {
+    // Without this the wallet remembers the site, and connecting again silently brings the same account back. Not every wallet can do it.
+    current.current?.provider.request({ method: "wallet_revokePermissions", params: [{ eth_accounts: {} }] }).catch(() => {});
+    localStorage.removeItem(LAST); localStorage.removeItem(ACCOUNT); use(null, null);
+  }, [use]);
 
   // A transaction that was sent but never seen in a block. Asked about again before anything new goes out.
   const unsure = useRef<{ hash: Hex; label: string; from: Address; nonce?: number } | null>(null);
   const inFlight = useRef(false);
   const send = useCallback(async (tx: Tx, label: string, room = (estimate: bigint) => estimate * 13n / 10n) => {
     if (!active || !address) { open(); return false; }
-    if (inFlight.current) { say({ kind: "busy", text: "Another transaction is still open. Answer it in your wallet first, or reload this page if your wallet shows nothing" }); return false; }
+    if (inFlight.current) { say({ kind: "busy", text: "Your wallet still has a request open. Answer it there first, or reload this page if your wallet shows nothing" }); return false; }
     inFlight.current = true; setSending(true);
     let hash: Hex | undefined;
     try {
@@ -187,7 +205,54 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     } finally { inFlight.current = false; setSending(false); }
   }, [active, address, client, open]);
 
-  const value = useMemo(() => ({ address, client, open, leave, send, sending, say }), [address, client, open, leave, send, sending]);
+  const pick = useCallback(async (want?: Address) => {
+    if (!active) { open(); return false; }
+    if (inFlight.current) return false;
+    inFlight.current = true; setSending(true);
+    dialog.current?.close();
+    const list = () => active.provider.request({ method: "eth_accounts" });
+    // Someone can disconnect, or connect another wallet, while this one is still asking. Its answer no longer counts then.
+    const gone = () => { if (current.current === active) return false; say(null); return true; };
+    try {
+      const had = await list();
+      let now = had;
+      if (!want || !had.some((x) => same(x, want))) {
+        // Wallets preselect the account that is already connected. Naming the one we want makes MetaMask tick it as well,
+        // or say straight away that it does not have it. Wallets that do not know this field leave it out.
+        say({ kind: "busy", text: want ? `Confirm in your wallet, with ${short(want)} ticked in its account list. If your wallet shows nothing, reload this page`
+          : "In your wallet, open the account list, tick the account you want and confirm. If your wallet shows nothing, reload this page" });
+        await active.provider.request({ method: "wallet_requestPermissions", params: [{ eth_accounts: want ? { caveats: [{ type: "restrictReturnedAccounts", value: [want] }] } : {} }] });
+        now = await list();
+      }
+      if (gone()) return false;
+      const next = now.find((x) => same(x, want)) ?? now.find((x) => !had.some((y) => same(x, y))) ?? (want ? now.find((x) => same(x, address)) : now.find((x) => !same(x, address))) ?? now[0];
+      if (!next) { use(active, null); say({ kind: "bad", text: "Your wallet did not share an account" }); return false; }
+      picked.current = next; setTimeout(() => { picked.current = null; }, 2000);
+      use(active, next);
+      const name = short(getAddress(next));
+      if (want && !same(next, want)) {
+        say({ kind: "bad", stay: true, text: `Your wallet shares ${name}, not ${short(want)}. Try again and tick ${short(want)} in its account list, or change to it inside the wallet. If it is not in this wallet, open this page in the browser or wallet app that has it` });
+        return false;
+      }
+      if (!want && same(next, address)) { say({ kind: "bad", text: `Still using ${name}. Try again and tick another account in your wallet's list` }); return false; }
+      // The page sends from the picked account even when the wallet itself still has another one selected, and wallets point that out.
+      say({ kind: "ok", text: same(now[0], next) ? `Using ${name} now` : `Using ${name} now. Your wallet may say that another account is selected. Check that each request shows ${name}` });
+      return true;
+    } catch (e) {
+      if (gone()) return false;
+      const { codes, texts } = gather(e);
+      const all = texts.join(" ");
+      if (want && /account value\(s\).*not supported by the wallet/i.test(all)) {
+        say({ kind: "bad", stay: true, text: `${short(want)} is not in this wallet. Open this page in the browser or wallet app that has it` });
+        return false;
+      }
+      const unable = !codes.includes(-32002) && (codes.some((c) => c === -32601 || c === 4200) || /not supported|unsupported|does not exist|not implemented/i.test(all));
+      say({ kind: "bad", text: unable ? "This wallet cannot show its accounts from here. Change the account inside the wallet itself" : reason(e) });
+      return false;
+    } finally { inFlight.current = false; setSending(false); }
+  }, [active, address, open, use]);
+
+  const value = useMemo(() => ({ address, client, open, leave, pick, send, sending, say }), [address, client, open, leave, pick, send, sending]);
   return (
     <Ctx.Provider value={value}>
       {children}
@@ -195,7 +260,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         {address ? <div className="sheet-in">
           <h2 id="wallet-h">Your wallet</h2>
           <p style={{ overflowWrap: "anywhere" }}>{address}</p>
-          <button className="btn" onClick={() => { dialog.current?.close(); leave(); }}>Disconnect</button>
+          <button className="btn" disabled={sending} onClick={() => pick()}>Use another account</button>
+          <button className="btn quiet" onClick={() => { dialog.current?.close(); leave(); }}>Disconnect</button>
           <button className="btn quiet" onClick={() => dialog.current?.close()}>Close</button>
         </div> : <div className="sheet-in">
           <h2 id="wallet-h">Choose a wallet</h2>

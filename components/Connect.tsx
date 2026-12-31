@@ -26,10 +26,15 @@ type State = {
   symbol: string; known: boolean; recipient: Address; live: boolean; connected: boolean;
   /** Fees Pons already put aside for the wallet that gets them now. Null when the chain did not say. */
   waiting: bigint | null;
+  /** A contract gets the fees, so no wallet can be switched to it. */
+  byContract: boolean;
   vault: { address: Address; creator: Address; shareBps: number; ours: boolean } | null;
 };
 const abi = [...adopterAbi, ...vaultAbi.filter((x) => x.type === "error")] as const;
 const Where = ({ address }: { address: Address }) => <a className={`link ${s.addr}`} href={`${EXPLORER}/address/${address}`} target="_blank" rel="noreferrer nofollow">{address}</a>;
+
+/** 0xef0100 marks an ordinary wallet that borrows a contract's code. */
+const isContract = (code: Hex | null | undefined) => !!code && code !== "0x" && !code.startsWith("0xef0100");
 
 const why = (e: unknown) => {
   const revert = e instanceof BaseError ? e.walk((x) => x instanceof ContractFunctionRevertedError) as ContractFunctionRevertedError | null : null;
@@ -39,7 +44,7 @@ const why = (e: unknown) => {
 };
 
 export function Connect({ coin }: { coin: Address | null }) {
-  const { address, client, open, send, sending, say } = useWallet();
+  const { address, client, open, pick, send, sending, say } = useWallet();
   const [state, setState] = useState<State | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -58,11 +63,12 @@ export function Connect({ coin }: { coin: Address | null }) {
       client.readContract({ address: coin, abi: tokenAbi, functionName: "symbol" }).catch(() => ""),
     ]);
     const live = !!code && code !== "0x";
-    const [at, waiting] = await Promise.all([
+    const [at, waiting, held] = await Promise.all([
       live ? client.readContract({ ...a, functionName: "vaultOf", args: [coin] }) : ZERO,
       client.readContract({ address: PONS_ESCROW, abi: escrowAbi, functionName: "balanceOf", args: [launch.creatorFeeRecipient] }).catch(() => null),
+      client.getCode({ address: launch.creatorFeeRecipient }).catch(() => null),
     ]);
-    const base = { symbol: symbol.trim() || "this coin", known: launch.exists && launch.pairToken === ZERO, recipient: launch.creatorFeeRecipient, live, waiting };
+    const base = { symbol: symbol.trim() || "this coin", known: launch.exists && launch.pairToken === ZERO, recipient: launch.creatorFeeRecipient, live, waiting, byContract: isContract(held) };
     if (at === ZERO) return { ...base, connected: false, vault: null };
     const v = { address: at, abi: vaultAbi } as const;
     const [creator, shareBps, factory, of] = await Promise.all([
@@ -127,8 +133,7 @@ export function Connect({ coin }: { coin: Address | null }) {
     if (!isAddressEqual(now.recipient, address!)) return `only ${short(now.recipient)} can do this. Nothing was sent.`;
     if (isAddressEqual(next, now.recipient)) return "that wallet already gets the fees. Nothing was sent.";
     const code = await client.getCode({ address: next });
-    // 0xef0100 marks an ordinary wallet that borrows a contract's code.
-    if (next === ZERO || (code && code !== "0x" && !code.startsWith("0xef0100"))) return "that address is a contract or empty, and fees sent there could be stuck. Use an ordinary wallet. Nothing was sent.";
+    if (next === ZERO || isContract(code)) return "that address is a contract or empty, and fees sent there could be stuck. Use an ordinary wallet. Nothing was sent.";
     const args = [coin!, next] as const;
     await client.simulateContract({ account: address!, address: PONS_FACTORY, abi: ponsAbi, functionName: "transferCreatorFeeRecipient", args });
     return { to: PONS_FACTORY, data: encodeFunctionData({ abi: ponsAbi, functionName: "transferCreatorFeeRecipient", args }) };
@@ -148,6 +153,10 @@ export function Connect({ coin }: { coin: Address | null }) {
   const mine = !!address && isAddressEqual(state.recipient, address);
   const off = busy || sending;
   const connectFirst = !address;
+  const wrong = !!address && !mine;
+  /** Takes the place of a button this wallet cannot use. It goes away once the switch worked, so the heading gets the focus. */
+  const swap = (look: "glow" | "quiet", heading: string) => state.byContract ? <p className="soft">A contract gets these fees, so this has to be sent from that contract.</p>
+    : <button className={`btn small ${look}`} disabled={off} onClick={async () => { if (await pick(state.recipient)) document.getElementById(heading)?.focus({ preventScroll: true }); }}>Switch to {short(state.recipient)}</button>;
 
   return (
     <>
@@ -163,7 +172,7 @@ export function Connect({ coin }: { coin: Address | null }) {
           </section>
 
           <section className={s.part} data-done={!!vault}>
-            <h2>The vault</h2>
+            <h2 id="vault-h" tabIndex={-1}>The vault</h2>
             {connected ? <p className="soft">{vault!.shareBps / 100}% of the creator fees make bonds. The rest goes to the creator.</p> : (
               <>
                 <div className="field">
@@ -176,7 +185,8 @@ export function Connect({ coin }: { coin: Address | null }) {
                 </div>
                 <p className="soft">Each bond can use up to {formatEther(SPEND)} ETH, and at most half of that buys {symbol}. You can change the timing, the spend, the names and the style later under <Link className="link" href="/mine">My coins</Link>.</p>
                 {vault && <p>A vault with a {vault.shareBps / 100}% share is ready: <Where address={vault.address} />. Until it is connected you can replace it.</p>}
-                <div><button className={`btn small ${vault ? "quiet" : "glow"}`} disabled={off || !live || (!!address && !mine)} onClick={make}>{connectFirst ? "Connect wallet" : vault ? "Make another instead" : "Make the vault"}</button></div>
+                {wrong && <p className="bad">Only {short(state.recipient)} can make the vault, because it gets the creator fees now. You are connected as {short(address)}.</p>}
+                <div>{wrong ? swap("glow", "vault-h") : <button className={`btn small ${vault ? "quiet" : "glow"}`} disabled={off || !live} onClick={make}>{connectFirst ? "Connect wallet" : vault ? "Make another instead" : "Make the vault"}</button>}</div>
               </>
             )}
           </section>
@@ -197,12 +207,18 @@ export function Connect({ coin }: { coin: Address | null }) {
         </div>
 
         <aside className="card sticky stack" aria-label="Status">
-          <h3>{connected ? "Connected" : "Not connected yet"}</h3>
+          <h3 id="status-h" tabIndex={-1}>{connected ? "Connected" : "Not connected yet"}</h3>
           <dl className="dl">
             <div><dt>Coin</dt><dd>{symbol}</dd></div>
             <div><dt>Gets the creator fees now</dt><dd><a className="link" href={`${EXPLORER}/address/${state.recipient}`} target="_blank" rel="noreferrer nofollow">{short(state.recipient)}</a></dd></div>
           </dl>
-          {!connected && address && !mine && <p className="bad" role="status">Your wallet is {short(address)}. Only {short(state.recipient)} can do the last two steps.</p>}
+          {!connected && wrong && (
+            <>
+              <p className="bad" role="status">Your wallet is {short(address)}. Only {short(state.recipient)} can do the last two steps.</p>
+              <div>{swap("quiet", "status-h")}</div>
+              {!state.byContract && <p className="soft">In your wallet, open the account list and tick {short(state.recipient)}. If it is not there, open this page in the browser or wallet app that has it.</p>}
+            </>
+          )}
           <p className="soft">Nobody outside the project has audited these contracts. Read <Link className="link" href="/risks">what can go wrong</Link> first.</p>
           <button className="btn small quiet" onClick={check}>Check again</button>
         </aside>
@@ -210,7 +226,7 @@ export function Connect({ coin }: { coin: Address | null }) {
 
       {!connected && (
         <section className={`stack ${s.after} ${s.other}`} id="wallet">
-          <h2>Use another wallet instead</h2>
+          <h2 id="other-h" tabIndex={-1}>Use another wallet instead</h2>
           <p className="soft">{short(state.recipient)} gets the creator fees of {symbol} now. It can hand them to another wallet, and that wallet can then make the vault. This works at once. After that, only the new wallet or Pons can change it again.</p>
           {!!waiting && (
             <>
@@ -229,8 +245,8 @@ export function Connect({ coin }: { coin: Address | null }) {
               <span><b>I can sign with this wallet</b><small className={s.addr}>{next} gets all creator fees from now on. If nobody can sign with it, they are lost.</small></span>
             </label>
           )}
-          <div><button className="btn small glow" disabled={off || (!!address && (!mine || !next || !mineToo))} onClick={move}>{connectFirst ? "Connect wallet" : "Change the fee wallet"}</button></div>
-          {address && !mine && <p className="soft">Your wallet is {short(address)}. Switch to {short(state.recipient)} to do this.</p>}
+          {wrong && !state.byContract && <p className="soft">Your wallet is {short(address)}. Switch to {short(state.recipient)} to do this.</p>}
+          <div>{wrong ? swap("quiet", "other-h") : <button className="btn small glow" disabled={off || (!!address && (!next || !mineToo))} onClick={move}>{connectFirst ? "Connect wallet" : "Change the fee wallet"}</button>}</div>
         </section>
       )}
     </>
